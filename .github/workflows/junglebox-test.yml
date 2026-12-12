@@ -16,6 +16,7 @@ jobs:
       - run: cc -std=c99 -Wall -Wextra -Werror tests/engine/test_jungle_gen.c -o /tmp/jb-gen && /tmp/jb-gen
       - run: cc -std=c99 -Wall -Wextra -Werror tests/engine/test_jungle_harmony.c -o /tmp/jb-harmony && /tmp/jb-harmony
       - run: cc -std=c99 -Wall -Wextra -Werror tests/engine/test_jungle_pad.c -lm -o /tmp/jb-pad && /tmp/jb-pad
+      - run: cc -O2 -std=c99 -Wall -Wextra -Werror tests/engine/test_jungle_combined.c -lm -o /tmp/jb-combined && /tmp/jb-combined
   build:
     runs-on: ubuntu-latest
     steps:
