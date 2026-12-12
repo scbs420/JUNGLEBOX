@@ -2784,6 +2784,7 @@ static float meter(const float *x, uint32_t n, float last)
 #ifdef JUNGLEBOX_BASS_PROBE
 #include "dsp/jungle_voice.h"
 #include "dsp/jungle_drums.h"
+#include "dsp/jungle_gen.h"
 /* Experimental host-only audition: clocked bass pattern while transport plays.
  * Not a sequencer or a keyboard implementation. */
 #ifdef PLAT_HOST
@@ -2875,11 +2876,18 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 #if defined(JUNGLEBOX_BASS_PROBE) && defined(PLAT_HOST)
         {
             const float *slots[BRK_FX_SLOTS] = {0};
-            /* Fixed audition pattern, clocked by the existing sample-offset step events.
-             * Zero frequency denotes a rest. The editable sequencer comes later. */
-            static const float hz[16] = {55,0,55,0,65.4064f,0,49,55,
-                                         55,0,82.4069f,0,73.4162f,0,49,0};
-            static const uint8_t drums[16]={5,0,4,8,6,0,5,0,4,0,5,8,6,0,4,0};
+            /* Host-only seeded audition. Generate once, then retain the pattern.
+             * No live mutation until control-thread publication is implemented. */
+            static jg_state_t gen;
+            static uint8_t ready;
+            static const float minor_hz[7]={46.2493f,51.9131f,55.0f,61.7354f,69.2957f,73.4162f,82.4069f};
+            static const uint8_t degree[7]={0,2,3,5,7,8,10};
+            if (!ready) {
+                unsigned t;
+                jg_init(&gen,43);
+                for(t=0;t<JG_TRACKS;t++) jg_generate(&gen,t);
+                ready=1;
+            }
             uint16_t off[8];
             uint8_t idx[8];
             uint32_t j=0, ne=brk_step_events(off, idx, 8u);
@@ -2887,9 +2895,12 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             for (i=0; i<m; ++i) {
                 while (j<ne && off[j]<=i) {
                     unsigned step=idx[j++] & 15u;
-                    float f=hz[step];
-                    if (st.playing) jb_drums_hit(&jb_drum_probe,drums[step]);
-                    if (st.playing && f>0) jb_voice_note(&jb_bass_probe,f,0.65f);
+                    jg_step_t b=gen.step[JG_BASS][step];
+                    float f=0;
+                    unsigned d;
+                    for(d=0;d<7;d++) if(b.note==gen.root+degree[d]) f=minor_hz[d];
+                    if (st.playing) jb_drums_hit(&jb_drum_probe,gen.step[JG_DRUM][step].drums);
+                    if (st.playing && f>0) jb_voice_note(&jb_bass_probe,f,b.velocity/127.0f);
                     else jb_voice_off(&jb_bass_probe);
                 }
                 jb_bass_audio[i]=jb_voice_sample(&jb_bass_probe);
