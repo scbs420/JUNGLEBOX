@@ -2886,8 +2886,11 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
                 unsigned t;
                 jg_init(&gen,43);
                 for(t=0;t<JG_TRACKS;t++) jg_generate(&gen,t);
+                gen.mode[JG_DRUM]=JG_EVOLVE;
+                gen.mode[JG_BASS]=JG_EVOLVE;
                 ready=1;
             }
+            static uint8_t seen_cycle;
             uint16_t off[8];
             uint8_t idx[8];
             uint32_t j=0, ne=brk_step_events(off, idx, 8u);
@@ -2895,6 +2898,15 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             for (i=0; i<m; ++i) {
                 while (j<ne && off[j]<=i) {
                     unsigned step=idx[j++] & 15u;
+                    /* Bounded host-only mutation at cycle start.
+                     * Move generation off the render thread before device enablement. */
+                    if (st.playing && step==0) {
+                        if (seen_cycle) {
+                            jg_evolve(&gen,JG_DRUM);
+                            jg_evolve(&gen,JG_BASS);
+                        }
+                        seen_cycle=1;
+                    }
                     jg_step_t b=gen.step[JG_BASS][step];
                     float f=0;
                     unsigned d;
