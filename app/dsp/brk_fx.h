@@ -294,6 +294,9 @@ void brk_fx_layer(const float *lay);
  * A pad's TARGET LAYER, with no brk_fx_layer, is LOOPS + SHOTS */
 #define BRK_SRC 4u
 void brk_fx_sources(const float *fills, const float *loops, const float *shots);
+/* Optional pre-mixed JUNGLEBOX slot inputs and dry bypass, for the next process call only.
+ * Audio-thread caller owns all buffers, each at least n mono samples. NULL means silence. */
+void brk_fx_jungle_inputs(const float *const slots[BRK_FX_SLOTS], const float *dry);
 void brk_fx_route(const uint8_t *at, const float *wet, uint32_t dj, float pads, float out);
 uint32_t brk_fx_pad_busy(void);          /* bit v: voice v still sounds (on, fading or its tail ringing) */
 /* the DUB pool: 16-bit samples in the caller's RAM (the app's pool), holding both DUBs' state and lines, a fixed
