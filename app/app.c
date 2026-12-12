@@ -2786,6 +2786,7 @@ static float meter(const float *x, uint32_t n, float last)
 #include "dsp/jungle_drums.h"
 #include "dsp/jungle_gen.h"
 #include "dsp/jungle_pad.h"
+#include "dsp/jungle_pluck.h"
 #include "dsp/jungle_harmony.h"
 /* Experimental host-only audition: clocked bass pattern while transport plays.
  * Not a sequencer or a keyboard implementation. */
@@ -2794,7 +2795,8 @@ static jb_voice_t jb_bass_probe;
 static float jb_bass_audio[APP_BLOCK], jb_drum_audio[APP_BLOCK];
 static jb_drums_t jb_drum_probe;
 static jb_pad_t jb_pad_probe;
-static float jb_pad_audio[APP_BLOCK];
+static float jb_pad_audio[APP_BLOCK], jb_pluck_audio[APP_BLOCK];
+static jb_pluck_t jb_pluck_probe;
 #endif
 #endif
 
@@ -2892,6 +2894,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
                 for(t=0;t<JG_TRACKS;t++) jg_generate(&gen,t);
                 gen.mode[JG_DRUM]=JG_EVOLVE;
                 gen.mode[JG_BASS]=JG_EVOLVE;
+                gen.mode[JG_PLUCK]=JG_EVOLVE;
                 ready=1;
             }
             static uint8_t seen_cycle;
@@ -2910,6 +2913,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
                         if (seen_cycle) {
                             jg_evolve(&gen,JG_DRUM);
                             jg_evolve(&gen,JG_BASS);
+                            jg_evolve(&gen,JG_PLUCK);
                             bar++;
                         }
                         {
@@ -2922,6 +2926,12 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
                         }
                         seen_cycle=1;
                     }
+                    jg_step_t pl=gen.step[JG_PLUCK][step];
+                    if(st.playing && pl.note){
+                        unsigned o=jh_note(30,bar,(pl.note+step)&3u)-30u;
+                        float hz=chromatic[o%12u]*(o>=12u?2.0f:1.0f);
+                        jb_pluck_hit(&jb_pluck_probe,hz*2.0f,pl.velocity/127.0f);
+                    }
                     jg_step_t b=gen.step[JG_BASS][step];
                     float f=0;
                     unsigned d;
@@ -2933,10 +2943,12 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
                 jb_bass_audio[i]=jb_voice_sample(&jb_bass_probe);
                 jb_drum_audio[i]=jb_drums_sample(&jb_drum_probe);
                 jb_pad_audio[i]=jb_pad_sample(&jb_pad_probe);
+                jb_pluck_audio[i]=jb_pluck_sample(&jb_pluck_probe);
             }
             slots[0]=jb_bass_audio;
             slots[2]=jb_drum_audio;
             slots[3]=jb_pad_audio;
+            slots[4]=jb_pluck_audio;
             brk_fx_jungle_inputs(slots, 0);
         }
 #endif
