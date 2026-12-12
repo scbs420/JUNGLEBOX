@@ -12,6 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: cc -std=c99 -Wall -Wextra -Werror tests/engine/test_jungle_mix.c -lm -o /tmp/jb-mix && /tmp/jb-mix
       - run: cc -std=c99 -Wall -Wextra -Werror tests/engine/test_jungle_voice.c -lm -o /tmp/jb-voice && /tmp/jb-voice
+      - run: cc -std=c99 -Wall -Wextra -Werror tests/engine/test_jungle_drums.c -lm -o /tmp/jb-drums && /tmp/jb-drums
   build:
     runs-on: ubuntu-latest
     steps:
