@@ -2785,6 +2785,7 @@ static float meter(const float *x, uint32_t n, float last)
 #include "dsp/jungle_voice.h"
 #include "dsp/jungle_drums.h"
 #include "dsp/jungle_gen.h"
+#include "dsp/jungle_mix.h"
 #include "dsp/jungle_pad.h"
 #include "dsp/jungle_pluck.h"
 #include "dsp/jungle_atmos.h"
@@ -2954,12 +2955,26 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
                 if(!st.playing) jb_atmos_probe.target=0;
                 jb_atmos_audio[i]=jb_atmos_sample(&jb_atmos_probe);
             }
-            slots[0]=jb_bass_audio;
-            slots[2]=jb_drum_audio;
-            slots[3]=jb_pad_audio;
-            slots[4]=jb_pluck_audio;
-            slots[5]=jb_atmos_audio;
-            brk_fx_jungle_inputs(slots, 0);
+            /* Keep the original break path intact. Route added voices via
+             * the shared mixer, with no duplicate break contribution. */
+            static jb_track_t mix[JB_TRACKS];
+            static uint8_t mix_ready;
+            static float routed[JB_SLOTS][APP_BLOCK], dry[APP_BLOCK];
+            if(!mix_ready){
+                jb_mix_defaults(mix);
+                mix[JB_DRUMS].slot=2; mix[JB_BASS].slot=0;
+                mix[JB_PAD].slot=3; mix[JB_PLUCK].slot=4; mix[JB_ATMOS].slot=5;
+                mix_ready=1;
+            }
+            for(i=0;i<m;i++){
+                float input[JB_TRACKS]={0,jb_drum_audio[i],jb_bass_audio[i],
+                    jb_pad_audio[i],jb_pluck_audio[i],jb_atmos_audio[i]};
+                float entry[JB_SLOTS]; unsigned k;
+                jb_mix_sample(mix,input,&dry[i],entry);
+                for(k=0;k<JB_SLOTS;k++)routed[k][i]=entry[k];
+            }
+            for(i=0;i<JB_SLOTS;i++)slots[i]=routed[i];
+            brk_fx_jungle_inputs(slots, dry);
         }
 #endif
         brk_fx_process(mono, 0, echo, verb, 0, l, r, m, st.pads);
