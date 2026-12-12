@@ -2778,6 +2778,9 @@ static float meter(const float *x, uint32_t n, float last)
     return pk > last ? pk : last;
 }
 
+#ifdef PLAT_HOST
+#define JUNGLEBOX_BASS_PROBE 1
+#endif
 #ifdef JUNGLEBOX_BASS_PROBE
 #include "dsp/jungle_voice.h"
 /* Experimental host-only audition: 55 Hz bass while transport plays.
