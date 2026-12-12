@@ -2800,6 +2800,18 @@ static jb_pad_t jb_pad_probe;
 static float jb_pad_audio[APP_BLOCK], jb_pluck_audio[APP_BLOCK];
 static jb_pluck_t jb_pluck_probe;
 static jb_atmos_t jb_atmos_probe;
+/* Single-word publication for host mixer controls. Each track is independent. */
+static uint32_t jb_mix_word[JB_TRACKS]={
+  0x00006464u,0x00026464u,0x00006464u,0x00036464u,0x00046464u,0x00056464u
+};
+static void jb_mix_snapshot(jb_track_t out[JB_TRACKS]){
+ unsigned k;
+ for(k=0;k<JB_TRACKS;k++){
+  uint32_t w=__atomic_load_n(&jb_mix_word[k],__ATOMIC_RELAXED);
+  out[k]=(jb_track_t){w&255u,(w>>8)&255u,(w>>16)&255u,(w>>24)&1u};
+ }
+}
+
 static float jb_atmos_audio[APP_BLOCK];
 #endif
 #endif
@@ -2957,15 +2969,9 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             }
             /* Keep the original break path intact. Route added voices via
              * the shared mixer, with no duplicate break contribution. */
-            static jb_track_t mix[JB_TRACKS];
-            static uint8_t mix_ready;
+            jb_track_t mix[JB_TRACKS];
             static float routed[JB_SLOTS][APP_BLOCK], dry[APP_BLOCK];
-            if(!mix_ready){
-                jb_mix_defaults(mix);
-                mix[JB_DRUMS].slot=2; mix[JB_BASS].slot=0;
-                mix[JB_PAD].slot=3; mix[JB_PLUCK].slot=4; mix[JB_ATMOS].slot=5;
-                mix_ready=1;
-            }
+            jb_mix_snapshot(mix);
             for(i=0;i<m;i++){
                 float input[JB_TRACKS]={0,jb_drum_audio[i],jb_bass_audio[i],
                     jb_pad_audio[i],jb_pluck_audio[i],jb_atmos_audio[i]};
