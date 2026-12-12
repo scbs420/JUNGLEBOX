@@ -120,6 +120,9 @@ static void knob_turn(int k, int32_t d)
         return;
     }
     if (ui.page == PG_MIX) {             /* mixer sections; SEL edits the selected route row */
+#ifdef PLAT_HOST
+        if(ui.mpage==3u){jb_control_turn(k-EN_K1,d);return;}
+#endif
         if (ui.btn & 1u << B_SEL)
             rt_turn(k - EN_K1, d);
         else if (ui.mpage == 2u) {
@@ -1243,7 +1246,11 @@ static void input(void)
         ab_toggle();
     } else if (bdn & 1u << B_LFO) {    /* LFO opens the mixer, then walks its accordion sections */
         if (ui.page == PG_MIX)
+#ifdef PLAT_HOST
+            ui.mpage = (uint8_t)((ui.mpage + 1u) % 4u);
+#else
             ui.mpage = (uint8_t)((ui.mpage + 1u) % 3u);
+#endif
         else {
             ui.mpage = 0u;
             ui.page = PG_MIX;
@@ -1754,7 +1761,7 @@ static void draw_tabs(void)
             text_cat(part, break_name(set.brk));
     }
     else if (ui.page == PG_MIX) {
-        const char *section = ui.mpage == 1u ? "ROUTE" : ui.mpage == 2u ? "GROOVE" : "LEVELS";
+        const char *section = ui.mpage == 3u ? "TRACKS" : ui.mpage == 1u ? "ROUTE" : ui.mpage == 2u ? "GROOVE" : "LEVELS";
         x = crumb(x, "LFO", 0);
         x = crumb_sep(x);
         x = crumb(x, "MIXER", 0);
@@ -1886,7 +1893,7 @@ static void page_say(void)
             text_cat(t, GPART[ui.gpage % GPARTS]);
         break;
     case PG_MIX:
-        text_cat(t, ui.mpage == 1u ? "MIXER ROUTE" : ui.mpage == 2u ? "MIXER GROOVE" : "MIXER LEVELS");
+        text_cat(t, ui.mpage == 3u ? "JUNGLEBOX TRACKS" : ui.mpage == 1u ? "MIXER ROUTE" : ui.mpage == 2u ? "MIXER GROOVE" : "MIXER LEVELS");
         break;
     case PG_SEQ: text_cat(t, SEQL[ui.seq_lane % NSEQL]); break;
     case PG_EDIT: text_cat(t, ED_LVL[ed.lvl % ED_NLVL]); break;
@@ -1968,7 +1975,7 @@ static void help_context(char *t)
         text_cat(t, GPART[ui.gpage % GPARTS]);
     } else if (ui.page == PG_MIX) {
         text_cat(t, ", ");
-        text_cat(t, ui.mpage == 1u ? "ROUTE" : ui.mpage == 2u ? "GROOVE" : "LEVELS");
+        text_cat(t, ui.mpage == 3u ? "TRACKS" : ui.mpage == 1u ? "ROUTE" : ui.mpage == 2u ? "GROOVE" : "LEVELS");
     } else if (ui.page == PG_SEQ) {
         text_cat(t, ", ");
         text_cat(t, SEQ_LANE_NAME[ui.seq_lane % NSEQL]);
