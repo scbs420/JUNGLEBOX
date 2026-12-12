@@ -14,6 +14,17 @@ ROOT = Path(__file__).resolve().parents[1]
 HOST = ROOT / "app/build/host/choppah_host"
 TRACKS = ("breaks", "drums", "bass", "pad", "pluck", "atmosphere")
 SECONDS = 60  # The seeded atmosphere pattern has sparse, evolving triggers.
+CRUNCH = (2, ("turn K2 30 10",))
+# Preset IDs are the firmware's FXT_* values. CRUNCH is also the bitcrusher:
+# K1 reduces bit depth and K2 lowers the sample-and-hold rate.
+EFFECTS = {
+    "drive": (3, ("turn K1 8 10",)),
+    "bitcrush": (2, ("turn K1 12 10", "turn K2 30 10")),
+    "flanger": (5, ()),
+    "low-pass": (1, ("wait 20",)),
+    "band-pass": (1, ("turn K3 1 10", "wait 10")),
+    "high-pass": (1, ("turn K3 2 10",)),
+}
 
 
 def check(ok, message):
@@ -21,20 +32,21 @@ def check(ok, message):
         raise SystemExit(message)
 
 
-def render(folder, tracks, wet):
+def render(folder, tracks, wet, effect=CRUNCH):
     folder.mkdir()
+    preset, controls = effect
     # Same clock and seed for each case. Slots 2–6 are empty on a fresh boot.
-    # Put CRUNCH in slot 1; change only its effect mix for the dry control.
+    # Set slot 1; change only its effect mix for the paired dry control.
     script = [
         "wait 2600",
         "tap FX",
         "wait 200",
-        "turn PRESET 2 10",
+        f"turn PRESET {preset} 10",
         "wait 200",
         "expect fx_focus 0",
-        "expect fx1_type 2",
+        f"expect fx1_type {preset}",
         "expect fx_on 1",
-        "turn K2 30 10",
+        *controls,
         f"turn K4 {50 if wet else -50} 10",
         "wait 200",
         f"expect fx1_mix {127 if wet else 0}",
@@ -91,6 +103,20 @@ def difference(a, b):
     return sqrt(sum((x - y) ** 2 for x, y in zip(a, b)) / len(a))
 
 
+def effect_pair(out, name, tracks, effect, noise):
+    dry = render(out / f"{name}-dry", tracks, False, effect)
+    wet = render(out / f"{name}-wet", tracks, True, effect)
+    a, b = rms(dry), rms(wet)
+    delta = difference(dry, wet)
+    print(f"{name}: dry RMS {a:.2f}, wet RMS {b:.2f}, FX delta {delta:.2f}")
+    check(min(a, b) > max(4, 10 * noise), f"{name}: missing audio")
+    check(delta > max(2, a * 0.01), f"{name}: slot 1 did not affect audio")
+    for mode, pcm in (("dry", dry), ("wet", wet)):
+        check(min(pcm) > -32768 and max(pcm) < 32767,
+              f"{name} {mode}: PCM clipping")
+    return dry, wet
+
+
 def main():
     check(HOST.is_file(), "Build the simulator first: ./build.sh --host")
     with TemporaryDirectory(prefix="junglebox-six-track-") as temp:
@@ -101,22 +127,25 @@ def main():
         check(noise <= 1, "Muted control is not silent")
         for name, tracks in [("all six", TRACKS)] + [(t, (t,)) for t in TRACKS]:
             key = name.replace(" ", "-")
-            dry = render(out / f"{key}-dry", tracks, False)
-            wet = render(out / f"{key}-wet", tracks, True)
-            a, b = rms(dry), rms(wet)
-            delta = difference(dry, wet)
-            print(f"{name}: dry RMS {a:.2f}, wet RMS {b:.2f}, FX delta {delta:.2f}")
-            check(min(a, b) > max(4, 10 * noise), f"{name}: missing audio")
-            check(delta > max(2, a * 0.01), f"{name}: slot 1 did not affect audio")
-            for mode, pcm in (("dry", dry), ("wet", wet)):
-                check(min(pcm) > -32768 and max(pcm) < 32767,
-                      f"{name} {mode}: PCM clipping")
+            dry, wet = effect_pair(out, key, tracks, CRUNCH, noise)
             if tracks == TRACKS:
                 full_mix = wet
             elif name == "breaks":
                 check(difference(full_mix, wet) > 10,
                       "Full mix did not change when the five new tracks joined the break")
-    print("JUNGLEBOX: all six simulator tracks reach shared CRUNCH without clipping.")
+        # LP, BP and HP have identical setup timing. Their dry controls must
+        # agree, and each wet output must differ from the other filter modes.
+        filters = {}
+        for name, effect in EFFECTS.items():
+            dry, wet = effect_pair(out, name, TRACKS, effect, noise)
+            if name.endswith("-pass"):
+                for mode, (other_dry, other_wet) in filters.items():
+                    check(difference(dry, other_dry) <= 1,
+                          f"{name} vs {mode}: dry controls are not aligned")
+                    check(difference(wet, other_wet) > 10,
+                          f"{name} vs {mode}: filter modes do not sound distinct")
+                filters[name] = (dry, wet)
+    print("JUNGLEBOX: passed six-track routing and shared effects simulator checks.")
 
 
 if __name__ == "__main__":
