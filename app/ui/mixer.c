@@ -114,8 +114,32 @@ static void rt_in_at(int32_t d)          /* ROUTE: PRESETS, the slot the row's s
     ui.redraw |= RG_BLOCKS | RG_FOOT;
     changed();
 }
+#ifdef PLAT_HOST
+static unsigned jb_selected=JB_DRUMS;
+static const char *const jb_names[]={"BREAK","DRUMS","BASS","PAD","PLUCK","ATMOS"};
+static const char *const jb_knobs[]={"LEVEL","WET","FX IN","MUTE"};
+static void jb_control_value(int i,char *t){
+ jb_track_t m[JB_TRACKS];jb_mix_snapshot(m);t[0]=0;
+ if(i==0)pct_int(m[jb_selected].level,t);
+ else if(i==1)pct_int(m[jb_selected].wet,t);
+ else if(i==2)int_text(m[jb_selected].slot+1,t);
+ else text_cat(t,m[jb_selected].mute?"ON":"OFF");
+}
+static void jb_control_turn(int i,int32_t d){
+ unsigned shift=(unsigned)i*8u;
+ uint32_t w=__atomic_load_n(&jb_mix_word[jb_selected],__ATOMIC_RELAXED);
+ int32_t v=(w>>shift)&255u;
+ v=i==3?(d>0):clamp(v+d*(i<2?2:1),0,i==2?5:100);
+ w=(w&~(255u<<shift))|((uint32_t)v<<shift);
+ __atomic_store_n(&jb_mix_word[jb_selected],w,__ATOMIC_RELAXED);
+ ui.redraw|=RG_BLOCKS|RG_FOOT;
+}
+#endif
 static void mix_walk(int32_t d)          /* SELECT: LEVELS, each route row, then GROOVE */
 {
+#ifdef PLAT_HOST
+    if(ui.mpage==3u){jb_selected=(unsigned)clamp((int32_t)jb_selected+d,1,JB_TRACKS-1);ui.redraw|=RG_BLOCKS|RG_FOOT;return;}
+#endif
     int32_t n = d < 0 ? -d : d;
     while (n--) {
         if (d > 0) {
@@ -253,6 +277,9 @@ static void rt_picture(int32_t y)
 static void mix_value(uint32_t h, int i, char *t)
 {
     t[0] = 0;
+#ifdef PLAT_HOST
+    if(ui.mpage==3u){jb_control_value(i,t);return;}
+#endif
     if (ui.btn & 1u << B_SEL) {
         rt_value(i, t);
         return;
@@ -345,6 +372,20 @@ static void draw_groove(int32_t y)
 
 static void draw_mixer_view(void)
 {
+#ifdef PLAT_HOST
+    if(ui.mpage==3u){
+        jb_track_t m[JB_TRACKS];unsigned k;char v[12];
+        jb_mix_snapshot(m);
+        mix_section(0,"JUNGLEBOX TRACKS",1,jb_names[jb_selected]);
+        for(k=1;k<JB_TRACKS;k++){
+            pct_int(m[k].level,v);
+            if(k==jb_selected)cv_rect(0,16+(int32_t)(k-1)*16,2,15,C_HI);
+            mix_level_row(16+(int32_t)(k-1)*16,jb_names[k],v,m[k].level,m[k].mute);
+        }
+        for(k=0;k<4;k++){jb_control_value(k,v);cv_text(4+(int32_t)k*59,102,&FONT_XS,jb_knobs[k],C_GRAY);cv_text(4+(int32_t)k*59,116,&FONT_T,v,C_WHITE);}
+        return;
+    }
+#endif
     static const char *const SECTION[3] = {"LEVELS", "ROUTE", "GROOVE"};
     int32_t y = 0;
     if (ui.mpage == 0u) {
