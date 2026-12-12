@@ -2783,11 +2783,13 @@ static float meter(const float *x, uint32_t n, float last)
 #endif
 #ifdef JUNGLEBOX_BASS_PROBE
 #include "dsp/jungle_voice.h"
+#include "dsp/jungle_drums.h"
 /* Experimental host-only audition: clocked bass pattern while transport plays.
  * Not a sequencer or a keyboard implementation. */
 #ifdef PLAT_HOST
 static jb_voice_t jb_bass_probe;
-static float jb_bass_audio[APP_BLOCK];
+static float jb_bass_audio[APP_BLOCK], jb_drum_audio[APP_BLOCK];
+static jb_drums_t jb_drum_probe;
 #endif
 #endif
 
@@ -2877,19 +2879,24 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
              * Zero frequency denotes a rest. The editable sequencer comes later. */
             static const float hz[16] = {55,0,55,0,65.4064f,0,49,55,
                                          55,0,82.4069f,0,73.4162f,0,49,0};
+            static const uint8_t drums[16]={5,0,4,8,6,0,5,0,4,0,5,8,6,0,4,0};
             uint16_t off[8];
             uint8_t idx[8];
             uint32_t j=0, ne=brk_step_events(off, idx, 8u);
             if (!st.playing) jb_voice_off(&jb_bass_probe);
             for (i=0; i<m; ++i) {
                 while (j<ne && off[j]<=i) {
-                    float f=hz[idx[j++] & 15u];
+                    unsigned step=idx[j++] & 15u;
+                    float f=hz[step];
+                    if (st.playing) jb_drums_hit(&jb_drum_probe,drums[step]);
                     if (st.playing && f>0) jb_voice_note(&jb_bass_probe,f,0.65f);
                     else jb_voice_off(&jb_bass_probe);
                 }
                 jb_bass_audio[i]=jb_voice_sample(&jb_bass_probe);
+                jb_drum_audio[i]=jb_drums_sample(&jb_drum_probe);
             }
             slots[0]=jb_bass_audio;
+            slots[2]=jb_drum_audio;
             brk_fx_jungle_inputs(slots, 0);
         }
 #endif
