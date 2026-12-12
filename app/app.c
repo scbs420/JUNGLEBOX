@@ -2778,6 +2778,16 @@ static float meter(const float *x, uint32_t n, float last)
     return pk > last ? pk : last;
 }
 
+#ifdef JUNGLEBOX_BASS_PROBE
+#include "dsp/jungle_voice.h"
+/* Experimental host-only audition: 55 Hz bass while transport plays.
+ * Not a sequencer or a keyboard implementation. */
+#ifdef PLAT_HOST
+static jb_voice_t jb_bass_probe;
+static float jb_bass_audio[APP_BLOCK];
+#endif
+#endif
+
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
     static float mono[APP_BLOCK], l[APP_BLOCK], r[APP_BLOCK], echo[APP_BLOCK], verb[APP_BLOCK], ovl[APP_BLOCK];
@@ -2857,6 +2867,16 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         /* the break through the DJ filter into the chain (the drum lanes play the break itself) */
         brk_fx_sources(0, ovl, rt_shots);   /* ROUTE: each source in at its slot, its share around (PRD 8.5;
                                           * route_push sets where); a pad's LAYER is the loops and the shots */
+#if defined(JUNGLEBOX_BASS_PROBE) && defined(PLAT_HOST)
+        {
+            const float *slots[BRK_FX_SLOTS] = {0};
+            if (st.playing) jb_voice_note(&jb_bass_probe, 55.0f, 0.65f);
+            else jb_voice_off(&jb_bass_probe);
+            for (i=0; i<m; ++i) jb_bass_audio[i]=jb_voice_sample(&jb_bass_probe);
+            slots[0]=jb_bass_audio;
+            brk_fx_jungle_inputs(slots, 0);
+        }
+#endif
         brk_fx_process(mono, 0, echo, verb, 0, l, r, m, st.pads);
         if (nclick || click_env > 1e-3f) {   /* the metronome's click: dry, over everything, both sides */
             uint32_t j = 0u;
