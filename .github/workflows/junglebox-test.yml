@@ -14,6 +14,8 @@ jobs:
       - run: cc -std=c99 -Wall -Wextra -Werror tests/engine/test_jungle_voice.c -lm -o /tmp/jb-voice && /tmp/jb-voice
       - run: cc -std=c99 -Wall -Wextra -Werror tests/engine/test_jungle_drums.c -lm -o /tmp/jb-drums && /tmp/jb-drums
       - run: cc -std=c99 -Wall -Wextra -Werror tests/engine/test_jungle_gen.c -o /tmp/jb-gen && /tmp/jb-gen
+      - run: cc -std=c99 -Wall -Wextra -Werror tests/engine/test_jungle_harmony.c -o /tmp/jb-harmony && /tmp/jb-harmony
+      - run: cc -std=c99 -Wall -Wextra -Werror tests/engine/test_jungle_pad.c -lm -o /tmp/jb-pad && /tmp/jb-pad
   build:
     runs-on: ubuntu-latest
     steps:
