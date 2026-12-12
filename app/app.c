@@ -2785,12 +2785,16 @@ static float meter(const float *x, uint32_t n, float last)
 #include "dsp/jungle_voice.h"
 #include "dsp/jungle_drums.h"
 #include "dsp/jungle_gen.h"
+#include "dsp/jungle_pad.h"
+#include "dsp/jungle_harmony.h"
 /* Experimental host-only audition: clocked bass pattern while transport plays.
  * Not a sequencer or a keyboard implementation. */
 #ifdef PLAT_HOST
 static jb_voice_t jb_bass_probe;
 static float jb_bass_audio[APP_BLOCK], jb_drum_audio[APP_BLOCK];
 static jb_drums_t jb_drum_probe;
+static jb_pad_t jb_pad_probe;
+static float jb_pad_audio[APP_BLOCK];
 #endif
 #endif
 
@@ -2891,10 +2895,12 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
                 ready=1;
             }
             static uint8_t seen_cycle;
+            static uint32_t bar;
+            static const float chromatic[12]={184.9972f,195.9977f,207.6523f,220.0f,233.0819f,246.9417f,261.6256f,277.1826f,293.6648f,311.1270f,329.6276f,349.2282f};
             uint16_t off[8];
             uint8_t idx[8];
             uint32_t j=0, ne=brk_step_events(off, idx, 8u);
-            if (!st.playing) jb_voice_off(&jb_bass_probe);
+            if (!st.playing) { jb_voice_off(&jb_bass_probe); jb_pad_off(&jb_pad_probe); seen_cycle=0; bar=0; }
             for (i=0; i<m; ++i) {
                 while (j<ne && off[j]<=i) {
                     unsigned step=idx[j++] & 15u;
@@ -2904,6 +2910,15 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
                         if (seen_cycle) {
                             jg_evolve(&gen,JG_DRUM);
                             jg_evolve(&gen,JG_BASS);
+                            bar++;
+                        }
+                        {
+                            float chord[4]; unsigned v;
+                            for(v=0;v<4;v++) {
+                                unsigned offset=jh_note(30,bar,v)-30u;
+                                chord[v]=chromatic[offset%12u]*(offset>=12u?2.0f:1.0f);
+                            }
+                            jb_pad_chord(&jb_pad_probe,chord);
                         }
                         seen_cycle=1;
                     }
@@ -2917,9 +2932,11 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
                 }
                 jb_bass_audio[i]=jb_voice_sample(&jb_bass_probe);
                 jb_drum_audio[i]=jb_drums_sample(&jb_drum_probe);
+                jb_pad_audio[i]=jb_pad_sample(&jb_pad_probe);
             }
             slots[0]=jb_bass_audio;
             slots[2]=jb_drum_audio;
+            slots[3]=jb_pad_audio;
             brk_fx_jungle_inputs(slots, 0);
         }
 #endif
