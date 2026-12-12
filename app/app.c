@@ -2783,7 +2783,7 @@ static float meter(const float *x, uint32_t n, float last)
 #endif
 #ifdef JUNGLEBOX_BASS_PROBE
 #include "dsp/jungle_voice.h"
-/* Experimental host-only audition: 55 Hz bass while transport plays.
+/* Experimental host-only audition: clocked bass pattern while transport plays.
  * Not a sequencer or a keyboard implementation. */
 #ifdef PLAT_HOST
 static jb_voice_t jb_bass_probe;
@@ -2873,9 +2873,22 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 #if defined(JUNGLEBOX_BASS_PROBE) && defined(PLAT_HOST)
         {
             const float *slots[BRK_FX_SLOTS] = {0};
-            if (st.playing) jb_voice_note(&jb_bass_probe, 55.0f, 0.65f);
-            else jb_voice_off(&jb_bass_probe);
-            for (i=0; i<m; ++i) jb_bass_audio[i]=jb_voice_sample(&jb_bass_probe);
+            /* Fixed audition pattern, clocked by the existing sample-offset step events.
+             * Zero frequency denotes a rest. The editable sequencer comes later. */
+            static const float hz[16] = {55,0,55,0,65.4064f,0,49,55,
+                                         55,0,82.4069f,0,73.4162f,0,49,0};
+            uint16_t off[8];
+            uint8_t idx[8];
+            uint32_t j=0, ne=brk_step_events(off, idx, 8u);
+            if (!st.playing) jb_voice_off(&jb_bass_probe);
+            for (i=0; i<m; ++i) {
+                while (j<ne && off[j]<=i) {
+                    float f=hz[idx[j++] & 15u];
+                    if (st.playing && f>0) jb_voice_note(&jb_bass_probe,f,0.65f);
+                    else jb_voice_off(&jb_bass_probe);
+                }
+                jb_bass_audio[i]=jb_voice_sample(&jb_bass_probe);
+            }
             slots[0]=jb_bass_audio;
             brk_fx_jungle_inputs(slots, 0);
         }
