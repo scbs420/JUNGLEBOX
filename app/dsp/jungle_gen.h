@@ -11,7 +11,7 @@ static inline uint32_t jg_rand(jg_state_t *g){
 }
 static inline unsigned jg_pct(jg_state_t *g){return jg_rand(g)%100u;}
 static inline void jg_init(jg_state_t *g,uint32_t seed){
- unsigned t,i; *g=(jg_state_t){0};g->rng=seed;g->density=43;g->mutation=30;g->variation=29;g->root=33;g->length=16;
+ unsigned t,i; *g=(jg_state_t){0};g->rng=seed;g->density=43;g->mutation=30;g->variation=29;g->root=30;g->length=16;
  for(t=0;t<JG_TRACKS;t++){g->mode[t]=JG_GENERATE;for(i=0;i<32;i++)g->step[t][i]=(jg_step_t){0};}
 }
 static inline void jg_cell(jg_state_t *g,unsigned t,unsigned i){
