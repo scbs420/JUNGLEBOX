@@ -1,0 +1,29 @@
+name: JUNGLEBOX validation
+on:
+  push:
+    branches: [junglebox-dev]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mixer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cc -std=c99 -Wall -Wextra -Werror tests/engine/test_jungle_mix.c -lm -o /tmp/jb-mix && /tmp/jb-mix
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - run: sudo apt-get update && sudo apt-get install -y python3-pil libfribidi0
+      - run: sh scripts/bootstrap.sh
+        env:
+          PYTHON: /usr/bin/python3
+          BOOTSTRAP_USB: 0
+      - run: ./build.sh test
+      - run: ./build.sh --host
+      - run: ./build.sh
+        env:
+          PYTHON: /usr/bin/python3
