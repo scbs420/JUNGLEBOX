@@ -30,6 +30,8 @@ jobs:
           BOOTSTRAP_USB: 0
       - run: ./build.sh test
       - run: ./build.sh --host
+      - name: Test all six tracks through shared FX in the simulator
+        run: python3 tests/junglebox_six_track.py
       - run: ./build.sh
         env:
           PYTHON: /usr/bin/python3
