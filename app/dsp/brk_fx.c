@@ -725,6 +725,13 @@ void brk_fx_layer(const float *lay) { p_lay = lay; }
 /* ROUTE (docs/PRD.md 8.5): the sources beside the break, where each goes in, its share through, the DJ filter's, the
  * pads' level and the trim into the limiter (single words: the main loop writes, the render reads) */
 static const float *volatile p_src[BRK_SRC - 1u];
+static const float *jb_slots[BRK_FX_SLOTS], *jb_dry;
+void brk_fx_jungle_inputs(const float *const slots[BRK_FX_SLOTS], const float *dry)
+{
+    uint32_t k;
+    for (k=0; k<BRK_FX_SLOTS; ++k) jb_slots[k] = slots ? slots[k] : 0;
+    jb_dry = dry;
+}
 static volatile uint32_t p_rat, p_rdj = 1u;
 static volatile float p_rwet[BRK_SRC] = {1.0f, 1.0f, 1.0f, 1.0f}, p_rpads = 1.0f, p_rout = 1.0f;
 BRK_COLD void brk_fx_sources(const float *fills, const float *loops, const float *shots)
@@ -1405,6 +1412,9 @@ BRK_AUDIO_RAM static void fx_samples(const fx_q_t *q, const float *in, const flo
             x += ev[s];                  /* (all that goes in: the dry sound the chain's wet is set against) */
             dry += v * q->sd[s];
         }
+        for (k=0; k<BRK_FX_SLOTS; ++k)
+            if (jb_slots[k]) x += jb_slots[k][i];
+        if (jb_dry) dry += jb_dry[i];
         if (q->djb) {                    /* (the break's throws with it) */
             float h = svf_run(&dj_e, &q->djc, ec, &lp);
             ec = q->dj_hp ? h : lp;
@@ -1421,6 +1431,10 @@ BRK_AUDIO_RAM static void fx_samples(const fx_q_t *q, const float *in, const flo
                 xl += ev[sn];
                 xr += ev[sn];
                 sn++;
+            }
+            if (k < BRK_FX_SLOTS && jb_slots[k]) {
+                xl += jb_slots[k][i];
+                xr += jb_slots[k][i];
             }
             if (k == BRK_FX_SLOTS) {
                 if (q->wet < 0.999f) {      /* the MIXER's FX: the chain against the dry sound */
@@ -1633,6 +1647,7 @@ void brk_fx_process(const float *in, const float *thru, const float *echo, const
         q.pads = p_rpads;
         q.out = p_rout;
         fx_samples_p(&q, in, thru, echo, verb, post, l, r, n);
+        brk_fx_jungle_inputs(0, 0);
     }
     for (k = 0; k < BRK_PAD_V; k++)      /* a pad let go still sounds while it fades, or its tail rings */
         if (!(pads_on >> k & 1u) && pad_g[k] < 0.0003f && pad_pk[k] < 0.0003f)
